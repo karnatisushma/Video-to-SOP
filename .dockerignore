@@ -1,0 +1,29 @@
+# Exclude Git repository
+.git
+.gitignore
+
+
+# Exclude environment variable files
+.env
+
+# Exclude Python bytecode and virtual environments
+__pycache__/
+*.pyc
+*.pyo
+venv/
+env/
+
+# Exclude editor and IDE temporary files
+*.swp
+*.swo
+*.idea/
+.vscode/
+
+
+# Exclude any log files
+*.log
+
+# Exclude temporary files
+tmp/
+temp/
+

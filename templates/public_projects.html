@@ -1,0 +1,1171 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8" />
+  <title>Video Analysis</title>
+
+  <!-- Tailwind CSS -->
+  <link href="https://cdn.jsdelivr.net/npm/tailwindcss@2.2.19/dist/tailwind.min.css" rel="stylesheet" />
+  <!-- For markdown rendering in History view -->
+  <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/dompurify@2/dist/purify.min.js"></script>
+
+  <style>
+    body {
+      background-color: #f3f4f6;
+    }
+
+    .project-card {
+      background-color: #fff;
+      border-radius: 8px;
+      box-shadow: 0 2px 5px rgba(0, 0, 0, 0.15);
+      padding: 16px;
+      margin-bottom: 16px;
+    }
+
+    .truncate-description {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      display: -webkit-box;
+      -webkit-line-clamp: 3;
+      line-clamp: 3;
+      -webkit-box-orient: vertical;
+      white-space: normal;
+    }
+
+    .modal-overlay {
+      position: fixed;
+      top: 0;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      background: rgba(0, 0, 0, 0.4);
+      display: none;
+      justify-content: center;
+      align-items: center;
+      z-index: 999;
+    }
+
+    .modal {
+      background: #fff;
+      max-width: 600px;
+      width: 90%;
+      border-radius: 8px;
+      padding: 20px;
+      position: relative;
+    }
+
+    .modal-header {
+      display: flex;
+      justify-content: space-between;
+      margin-bottom: 1rem;
+    }
+
+    .modal-title {
+      font-size: 1.2rem;
+      font-weight: bold;
+    }
+
+    .close-btn {
+      cursor: pointer;
+      font-weight: bold;
+      background: transparent;
+      border: none;
+      font-size: 1.2rem;
+    }
+
+    .recording-container {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      margin-bottom: 1rem;
+    }
+
+    .recording-circle {
+      position: relative;
+      width: 200px;
+      height: 200px;
+      border-radius: 50%;
+      background: radial-gradient(circle, #ffffff, #dddddd);
+      box-shadow: 0 0 15px rgba(255, 255, 255, 0.1);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: transform 0.2s ease, box-shadow 0.2s ease;
+      z-index: 1;
+    }
+
+    .circle-logo {
+      width: 80px;
+      height: 80px;
+      object-fit: contain;
+      pointer-events: none;
+    }
+
+    .shadow-circle {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      width: 200px;
+      height: 200px;
+      border-radius: 50%;
+      transform: translate(-50%, -50%);
+      background: radial-gradient(circle, rgba(255, 255, 255, 0.2), rgba(255, 255, 255, 0));
+      z-index: -1;
+      pointer-events: none;
+      transition: transform 0.2s ease, box-shadow 0.2s ease;
+    }
+
+    .label-text {
+      margin-top: 1rem;
+      font-weight: 500;
+      text-align: center;
+    }
+
+    .record-controls {
+      display: flex;
+      justify-content: center;
+      gap: 20px;
+      margin-top: 1.5rem;
+    }
+
+    .control-btn {
+      width: 56px;
+      height: 56px;
+      border: none;
+      border-radius: 50%;
+      background-color: rgba(0, 0, 0, 0.1);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      transition: background 0.3s, transform 0.2s;
+    }
+
+    .control-btn:hover {
+      background-color: rgba(0, 0, 0, 0.2);
+      transform: scale(1.05);
+    }
+
+    .control-btn svg {
+      fill: #000;
+      width: 24px;
+      height: 24px;
+      pointer-events: none;
+    }
+
+    .stop-btn {
+      background-color: #e74c3c !important;
+    }
+
+    .stop-btn:hover {
+      background-color: #c0392b !important;
+    }
+
+    .stop-btn svg {
+      fill: #fff;
+    }
+
+    .history-item {
+      border-bottom: 1px dashed #ccc;
+      padding: 8px 0;
+    }
+
+    .history-date {
+      font-size: 0.9rem;
+      color: #666;
+      margin-bottom: 4px;
+    }
+
+    .hidden {
+      display: none;
+    }
+
+    .text-link {
+      color: #2563eb;
+      text-decoration: underline;
+      cursor: pointer;
+    }
+
+    #loading-overlay {
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      background: rgba(0, 0, 0, 0.7);
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      z-index: 1000;
+    }
+
+    .loading-content {
+      background: white;
+      padding: 20px;
+      border-radius: 8px;
+      text-align: center;
+    }
+
+    .spinner {
+      width: 50px;
+      height: 50px;
+      border: 5px solid #f3f3f3;
+      border-top: 5px solid #3498db;
+      border-radius: 50%;
+      animation: spin 1s linear infinite;
+      margin: 0 auto 15px;
+    }
+
+    @keyframes spin {
+      0% { transform: rotate(0deg); }
+      100% { transform: rotate(360deg); }
+    }
+
+    .loading-spinner {
+      border: 4px solid #f3f3f3;
+      border-radius: 50%;
+      border-top: 4px solid #3498db;
+      width: 40px;
+      height: 40px;
+      animation: spin 1s linear infinite;
+      margin: 20px auto;
+    }
+
+    #loading-screen {
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      background-color: rgba(255, 255, 255, 0.8);
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      align-items: center;
+      z-index: 1000;
+    }
+
+    /* New styles for logs display */
+    #logs-container {
+      max-height: 300px;
+      overflow-y: auto;
+      background-color: #f8f9fa;
+      border: 1px solid #dee2e6;
+      border-radius: 4px;
+      padding: 10px;
+      font-family: monospace;
+      margin-top: 15px;
+    }
+
+    .log-entry {
+      margin-bottom: 5px;
+      padding: 3px 0;
+      border-bottom: 1px solid #eee;
+    }
+
+    .log-timestamp {
+      color: #6c757d;
+      margin-right: 8px;
+    }
+
+    .log-level-info {
+      color: #0d6efd;
+    }
+
+    .log-level-error {
+      color: #dc3545;
+    }
+
+    .log-level-warning {
+      color: #fd7e14;
+    }
+
+    .log-message {
+      color: #212529;
+    }
+
+    .progress-steps {
+      display: flex;
+      justify-content: space-between;
+      margin-top: 20px;
+      position: relative;
+    }
+
+    .progress-step {
+      position: relative;
+      z-index: 1;
+      width: 30px;
+      height: 30px;
+      border-radius: 50%;
+      background-color: #e9ecef;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: bold;
+      color: #6c757d;
+    }
+
+    .progress-step.active {
+      background-color: #0d6efd;
+      color: white;
+    }
+
+    .progress-step.completed {
+      background-color: #198754;
+      color: white;
+    }
+
+    .progress-line {
+      position: absolute;
+      top: 15px;
+      left: 30px;
+      right: 30px;
+      height: 2px;
+      background-color: #e9ecef;
+      z-index: 0;
+    }
+
+    .progress-line-fill {
+      height: 100%;
+      background-color: #198754;
+      width: 0%;
+      transition: width 0.5s ease;
+    }
+
+    .step-label {
+      position: absolute;
+      top: 35px;
+      font-size: 10px;
+      transform: translateX(-50%);
+      text-align: center;
+      width: 80px;
+    }
+  </style>
+</head>
+
+<body class="min-h-screen flex flex-col">
+
+  <!-- Navbar -->
+  <header class="bg-blue-700 text-white py-4 px-6 flex justify-between">
+    <h1 class="text-xl font-bold">Video to SOP</h1>
+    <nav>
+      <a href="/logout" class="hover:underline">Logout</a>
+    </nav>
+  </header>
+
+  <!-- Main content -->
+  <main class="container mx-auto py-8 px-4">
+    <!-- Upload Card -->
+    <div class="max-w-xl mx-auto bg-white rounded-lg shadow-md p-6">
+      <h2 class="text-2xl font-bold text-center mb-6">Upload Video for SOP</h2>
+
+      <!-- Upload Form -->
+      <form id="uploadForm" class="space-y-6">
+        <!-- Video Title -->
+        <div>
+          <label for="videoTitle" class="block text-sm font-medium text-gray-700 mb-2">
+            SOP Title
+          </label>
+          <input type="text" id="videoTitle"
+            class="w-full px-4 py-2 border border-gray-300 rounded-md focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+            placeholder="Enter video title" required />
+        </div>
+
+        <!-- Video File Upload -->
+        <div>
+          <label for="videoFile" class="block text-sm font-medium text-gray-700 mb-2">
+            Upload Video
+          </label>
+          <input type="file" id="videoFile" accept="video/*"
+            class="w-full px-4 py-2 border border-gray-300 rounded-md focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+            required />
+        </div>
+
+        <!-- Generate Button -->
+        <button id="generateBtn" type="submit"
+          class="w-full bg-blue-600 text-white py-2 px-4 rounded-md hover:bg-blue-700 transition-colors">
+          Generate SOP
+        </button>
+      </form>
+
+      <!-- Progress Section (initially hidden) -->
+      <div id="progressSection" class="mt-6 hidden">
+        <div class="mb-2 flex justify-between text-sm text-gray-600">
+          <span id="currentStepText">Analyzing video...</span>
+          <span id="progressText">0%</span>
+        </div>
+        <div class="w-full bg-gray-200 rounded-full h-2">
+          <div id="progressBar" class="bg-blue-600 h-2 rounded-full transition-all duration-300" style="width: 0%">
+          </div>
+        </div>
+
+        <!-- Visual Progress Steps -->
+        <div class="progress-steps">
+          <div class="progress-line">
+            <div class="progress-line-fill" id="progressLineFill"></div>
+          </div>
+          
+          <div class="progress-step" id="step1" data-step="upload">
+            1
+            <span class="step-label">Upload</span>
+          </div>
+          
+          <div class="progress-step" id="step2" data-step="split">
+            2
+            <span class="step-label">Split Video</span>
+          </div>
+          
+          <div class="progress-step" id="step3" data-step="analyze">
+            3
+            <span class="step-label">Analyze</span>
+          </div>
+          
+          <div class="progress-step" id="step4" data-step="process">
+            4
+            <span class="step-label">Process Clips</span>
+          </div>
+          
+          <div class="progress-step" id="step5" data-step="combine">
+            5
+            <span class="step-label">Combine</span>
+          </div>
+          
+          <div class="progress-step" id="step6" data-step="screenshots">
+            6
+            <span class="step-label">Screenshots</span>
+          </div>
+          
+          <div class="progress-step" id="step7" data-step="report">
+            7
+            <span class="step-label">Generate Report</span>
+          </div>
+        </div>
+
+        <!-- Logs Container -->
+        <div id="logs-container" class="mt-4">
+          <div class="log-entry">
+            <span class="log-timestamp">[00:00:00]</span>
+            <span class="log-level-info">INFO:</span>
+            <span class="log-message">Waiting for processing to begin...</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Results Section (initially hidden) -->
+      <div id="resultsSection" class="mt-6 hidden">
+        <div class="p-4 bg-green-50 border border-green-200 rounded-md">
+          <h3 class="text-lg font-semibold text-green-800 mb-2">Analysis Complete!</h3>
+          <button id="downloadBtn" 
+            class="block w-full bg-green-600 text-white py-2 px-4 rounded-md hover:bg-green-700 transition-colors text-center">
+            Download Analysis Report
+          </button>
+        </div>
+      </div>
+
+      <!-- Loading Screen -->
+      <div id="loading-screen" style="display: none;">
+        <div class="loading-spinner"></div>
+        <p id="progress-message">Processing video...</p>
+      </div>
+    </div>
+
+    <!-- Projects Container -->
+    <div id="projectsContainer" class="mt-8"></div>
+  </main>
+
+  <!-- MODAL: Update Progress -->
+  <div class="modal-overlay" id="updateProgressOverlay">
+    <div class="modal">
+      <div class="modal-header">
+        <div class="modal-title">Update Progress</div>
+        <button class="close-btn" onclick="closeUpdateProgressModal()">×</button>
+      </div>
+
+      <div class="recording-container">
+        <div id="recordingCircle" class="recording-circle">
+          <img src="/static/images/logo.png" alt="Circle Logo" class="circle-logo" />
+          <div class="shadow-circle"></div>
+          <div class="shadow-circle"></div>
+          <div class="shadow-circle"></div>
+        </div>
+
+        <div class="label-text" id="labelText">Ready to record</div>
+
+        <div class="record-controls">
+          <button class="control-btn" id="startPauseBtn">
+            <svg viewBox="0 0 24 24">
+              <path d="M5 3v18l15-9z"></path>
+            </svg>
+          </button>
+          <button class="control-btn stop-btn" id="stopBtn" disabled>
+            <span style="font-size: 20px; font-weight: bold;">✓</span>
+          </button>
+        </div>
+      </div>
+
+      <div>
+        <label class="block text-gray-700 mb-1">Transcribed Text</label>
+        <textarea id="transcriptionText" class="w-full h-24 p-2 border border-gray-300 rounded"></textarea>
+        <button id="finalSubmitBtn" class="mt-2 bg-green-600 text-white py-2 px-4 rounded hover:bg-green-700">
+          Submit Final
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: View History -->
+  <div class="modal-overlay" id="viewHistoryOverlay">
+    <div class="modal" style="max-height: 80vh; overflow-y: auto;">
+      <div class="modal-header">
+        <div class="modal-title">Project History</div>
+        <button class="close-btn" onclick="closeViewHistoryModal()">×</button>
+      </div>
+      <div id="historyContainer" class="space-y-4">
+        <!-- Fetched history items will appear here -->
+      </div>
+    </div>
+  </div>
+
+  <script>
+    /****************************************************
+     * GLOBALS
+     ****************************************************/
+    let publicProjects = [];
+    let currentProjectId = null;
+    let processingStartTime = null;
+    let logPollingInterval = null;
+    let currentProcessingStep = 'upload';
+    let requestId = null;
+
+    /****************************************************
+     * 1) Fetch Projects on page load
+     ****************************************************/
+    document.addEventListener('DOMContentLoaded', async () => {
+      publicProjects = await fetchProjects();
+      renderProjects();
+    });
+
+    async function fetchProjects() {
+      try {
+        let username = "{{ session.get('username', '') }}";  // Assuming username is stored in session
+        let password = "{{ session.get('password', '') }}";  // You might need to adjust this based on your auth setup
+        const response = await fetch('/user/projects', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+          body: new URLSearchParams({ username: username, password: password })
+        });
+        if (!response.ok) {
+          throw new Error('Failed to load projects');
+        }
+        return await response.json();
+      } catch (error) {
+        console.error(error);
+        return [];
+      }
+    }
+
+    /****************************************************
+     * 2) Render Projects w/ Serial Number & Correct Download Path
+     ****************************************************/
+    function renderProjects() {
+      const container = document.getElementById('projectsContainer');
+      if (!container) {
+        console.error("Projects container not found");
+        return;
+      }
+      container.innerHTML = '';
+
+      if (!publicProjects.length) {
+        //container.innerHTML = '<p class="text-center">No active projects found.</p>'; // Remove this line
+        return;
+      }
+
+      publicProjects.forEach((proj, idx) => {
+        const rowNumber = idx + 1; // 1-based serial number
+
+        const card = document.createElement('div');
+        card.className = 'project-card';
+
+        // Title with Serial Number
+        const titleEl = document.createElement('h2');
+        titleEl.className = 'text-lg font-bold mb-2';
+        titleEl.textContent = `${rowNumber} - ${proj.title || '(No Title)'}`;
+        card.appendChild(titleEl);
+
+        // Status
+        const statusEl = document.createElement('p');
+        statusEl.className = 'text-gray-600 text-sm';
+        statusEl.innerHTML = `<strong>Status:</strong> ${proj.status || 'N/A'}`;
+        card.appendChild(statusEl);
+
+        // Created At
+        if (proj.created_at) {
+          const dt = new Date(proj.created_at).toLocaleString('en-IN', {
+            day: '2-digit',
+            month: '2-digit',
+            year: 'numeric',
+            hour: '2-digit',
+            minute: '2-digit',
+            hour12: false
+          });
+          const createdOnEl = document.createElement('p');
+          createdOnEl.className = 'text-gray-600 text-sm';
+          createdOnEl.innerHTML = `<strong>Created On:</strong> ${dt}`;
+          card.appendChild(createdOnEl);
+        }
+
+        // Report Link
+        if (proj.report_path) {
+          const link = document.createElement('a');
+          link.href = `/download_report/${proj.report_path}`;
+          link.target = '_blank';
+          link.className = 'text-blue-600 underline ml-2 text-sm';
+          link.textContent = '[Download Report]';
+          card.appendChild(document.createElement('br'));
+          card.appendChild(link);
+        }
+
+        container.appendChild(card);
+      });
+    }
+
+    /****************************************************
+     * 3) Update Progress Modal (unchanged functionality)
+     ****************************************************/
+    const updateProgressOverlay = document.getElementById('updateProgressOverlay');
+    const transcriptionTextEl = document.getElementById('transcriptionText');
+    const startPauseBtn = document.getElementById('startPauseBtn');
+    const stopBtn = document.getElementById('stopBtn');
+    const labelText = document.getElementById('labelText');
+    const circleEl = document.getElementById('recordingCircle');
+    const shadowCircles = circleEl.querySelectorAll('.shadow-circle');
+
+    let mediaRecorder;
+    let audioContext;
+    let analyser;
+    let dataArray;
+    let animationId;
+    let audioChunks = [];
+
+    function openUpdateProgressModal(projectId) {
+      currentProjectId = projectId;
+      updateProgressOverlay.style.display = 'flex';
+      resetRecordingUI();
+    }
+    function closeUpdateProgressModal() {
+      if (mediaRecorder && mediaRecorder.state !== 'inactive') {
+        mediaRecorder.stop();
+      }
+      updateProgressOverlay.style.display = 'none';
+    }
+
+    function resetRecordingUI() {
+      transcriptionTextEl.value = '';
+      labelText.textContent = 'Ready to record';
+      stopBtn.disabled = true;
+      startPauseBtn.innerHTML = `
+        <svg viewBox="0 0 24 24">
+          <path d="M5 3v18l15-9z"></path>
+        </svg>`;
+      circleEl.style.transform = 'scale(1)';
+      circleEl.style.boxShadow = '0 0 15px rgba(255, 255, 255, 0.1)';
+      shadowCircles.forEach((shadow) => {
+        shadow.style.transform = 'translate(-50%, -50%) scale(1)';
+        shadow.style.boxShadow = 'none';
+      });
+      cancelAnimationFrame(animationId);
+    }
+
+    startPauseBtn.addEventListener('click', () => {
+      if (!mediaRecorder || mediaRecorder.state === 'inactive') {
+        startRecording();
+        startPauseBtn.innerHTML = `
+          <svg viewBox="0 0 24 24">
+            <rect x="6" y="4" width="4" height="16"></rect>
+            <rect x="14" y="4" width="4" height="16"></rect>
+          </svg>`;
+      } else if (mediaRecorder.state === 'recording') {
+        mediaRecorder.pause();
+        labelText.textContent = 'Paused...';
+        startPauseBtn.innerHTML = `
+          <svg viewBox="0 0 24 24">
+            <path d="M5 3v18l15-9z"></path>
+          </svg>`;
+      } else if (mediaRecorder.state === 'paused') {
+        mediaRecorder.resume();
+        labelText.textContent = 'Recording...';
+        startPauseBtn.innerHTML = `
+          <svg viewBox="0 0 24 24">
+            <rect x="6" y="4" width="4" height="16"></rect>
+            <rect x="14" y="4" width="4" height="16"></rect>
+          </svg>`;
+      }
+    });
+
+    stopBtn.addEventListener('click', () => {
+      if (mediaRecorder && mediaRecorder.state !== 'inactive') {
+        mediaRecorder.stop();
+      }
+    });
+
+    async function startRecording() {
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        audioContext = new AudioContext();
+        analyser = audioContext.createAnalyser();
+        analyser.fftSize = 1024;
+        dataArray = new Uint8Array(analyser.fftSize);
+
+        const source = audioContext.createMediaStreamSource(stream);
+        source.connect(analyser);
+
+        mediaRecorder = new MediaRecorder(stream);
+        audioChunks = [];
+
+        mediaRecorder.ondataavailable = (event) => {
+          if (event.data.size > 0) {
+            audioChunks.push(event.data);
+          }
+        };
+
+        mediaRecorder.onstart = () => {
+          labelText.textContent = 'Recording...';
+          stopBtn.disabled = false;
+        };
+
+        mediaRecorder.onstop = async () => {
+          labelText.textContent = 'Recording stopped';
+          cancelAnimationFrame(animationId);
+
+          stream.getTracks().forEach(track => track.stop());
+
+          const audioBlob = new Blob(audioChunks, { type: "audio/webm" });
+          try {
+            const formData = new FormData();
+            formData.append("file", audioBlob, "recording.webm");
+            const response = await fetch("/transcribe_draft", {
+              method: "POST",
+              body: formData,
+            });
+            const data = await response.json();
+
+            if (data.transcription) {
+              transcriptionTextEl.value = data.transcription;
+            } else {
+              alert("No transcription returned.");
+            }
+          } catch (err) {
+            console.error("Error uploading to /transcribe_draft:", err);
+          }
+
+          stopBtn.disabled = true;
+          startPauseBtn.innerHTML = `
+            <svg viewBox="0 0 24 24">
+              <path d="M5 3v18l15-9z"></path>
+            </svg>`;
+        };
+
+        mediaRecorder.start();
+        animateCircle();
+      } catch (err) {
+        console.error("Error accessing mic:", err);
+        alert("Mic error: " + err);
+      }
+    }
+
+    function animateCircle() {
+      animationId = requestAnimationFrame(animateCircle);
+      analyser.getByteTimeDomainData(dataArray);
+
+      let sum = 0;
+      for (let i = 0; i < dataArray.length; i++) {
+        const val = (dataArray[i] - 128) / 128;
+        sum += Math.abs(val);
+      }
+      const amplitude = sum / dataArray.length;
+
+      const minScale = 0.85;
+      const maxScale = 1.6;
+      const scale = minScale + (maxScale - minScale) * amplitude;
+      circleEl.style.transform = `scale(${scale})`;
+
+      const glowSize = amplitude * 50 + 10;
+      circleEl.style.boxShadow = `0 0 ${glowSize}px rgba(255,255,255,0.3)`;
+
+      shadowCircles.forEach((shadow, index) => {
+        const offset = 0.2 * (index + 1);
+        shadow.style.transform = `translate(-50%, -50%) scale(${scale + offset})`;
+        shadow.style.boxShadow = `0 0 ${glowSize + 10 * index}px rgba(255,255,255,0.2)`;
+      });
+    }
+
+    document.getElementById('finalSubmitBtn').addEventListener('click', async () => {
+      const text = transcriptionTextEl.value.trim();
+      if (!text) {
+        alert("Please provide some text before submitting.");
+        return;
+      }
+      if (!currentProjectId) {
+        alert("No project selected!");
+        return;
+      }
+      try {
+        const formData = new FormData();
+        formData.append("final_text", text);
+        formData.append("project_id", currentProjectId);
+
+        const response = await fetch("/submit_report", {
+          method: "POST",
+          body: formData
+        });
+        const data = await response.json();
+        if (response.ok) {
+          alert("Report submitted successfully!");
+          closeUpdateProgressModal();
+        } else {
+          alert("Error submitting report: " + (data.detail || "Unknown error"));
+        }
+      } catch (err) {
+        console.error("Error in final submit:", err);
+      }
+    });
+
+    /****************************************************
+     * 4) View History Modal
+     ****************************************************/
+    const viewHistoryOverlay = document.getElementById('viewHistoryOverlay');
+    const historyContainer = document.getElementById('historyContainer');
+
+    function openViewHistoryModal(projectId) {
+      currentProjectId = projectId;
+      viewHistoryOverlay.style.display = 'flex';
+      loadProjectHistory(projectId);
+    }
+    function closeViewHistoryModal() {
+      viewHistoryOverlay.style.display = 'none';
+      historyContainer.innerHTML = '';
+    }
+
+    async function loadProjectHistory(projectId) {
+      historyContainer.innerHTML = '<p>Loading...</p>';
+      try {
+        const res = await fetch(`/fetch_project_history?project_id=${projectId}`);
+        if (!res.ok) {
+          throw new Error("Failed to fetch project history");
+        }
+        const data = await res.json();
+        renderProjectHistory(data);
+      } catch (err) {
+        console.error(err);
+        historyContainer.innerHTML = '<p class="text-red-500">Error loading history.</p>';
+      }
+    }
+
+    function renderProjectHistory(historyData) {
+      if (!historyData || !historyData.length) {
+        historyContainer.innerHTML = '<p>No history found for this project.</p>';
+        return;
+      }
+      historyContainer.innerHTML = '';
+      historyData.forEach(item => {
+        const wrapper = document.createElement('div');
+        wrapper.className = 'history-item';
+
+        const utcDate = new Date(item.timestamp);
+        const localTime = utcDate.toLocaleString('en-IN', {
+          day: '2-digit',
+          month: '2-digit',
+          year: 'numeric',
+          hour12: false,
+          hour: '2-digit',
+          minute: '2-digit'
+        });
+
+        const timeEl = document.createElement('div');
+        timeEl.className = 'history-date';
+        timeEl.textContent = `Submitted on: ${localTime}`;
+        wrapper.appendChild(timeEl);
+
+        const safeHtml = DOMPurify.sanitize(marked.parse(item.transcription_formatted || ''));
+        const textEl = document.createElement('div');
+        textEl.innerHTML = safeHtml;
+        wrapper.appendChild(textEl);
+
+        historyContainer.appendChild(wrapper);
+      });
+    }
+
+    /****************************************************
+     * 5) Upload Form Submission with Log Polling
+     ****************************************************/
+    document.getElementById('uploadForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      
+      // Generate a unique request ID for this processing job
+      requestId = 'req_' + Date.now() + '_' + Math.random().toString(36).substr(2, 9);
+      
+      // Show progress section instead of loading screen
+      document.getElementById('progressSection').classList.remove('hidden');
+      document.getElementById('logs-container').innerHTML = '<div class="log-entry"><span class="log-timestamp">[00:00:00]</span><span class="log-level-info">INFO:</span><span class="log-message">Starting video processing...</span></div>';
+      
+      // Reset progress indicators
+      resetProgressSteps();
+      updateProgressStep('upload');
+      
+      // Start tracking time
+      processingStartTime = Date.now();
+      
+      const formData = new FormData();
+      formData.append('video', document.getElementById('videoFile').files[0]);
+      formData.append('title', document.getElementById('videoTitle').value);
+      formData.append('request_id', requestId); // Add request ID to track this specific job
+
+      try {
+        // Start log polling
+        startLogPolling();
+        
+        // Submit the form
+        const response = await fetch('/process_video', {
+          method: 'POST',
+          body: formData,
+          headers: {
+            'X-Requested-With': 'XMLHttpRequest',
+            'X-Request-ID': requestId
+          }
+        });
+        
+        const result = await response.json();
+        
+        if (result.success) {
+          // Stop polling logs
+          stopLogPolling();
+          
+          // Update UI to show completion
+          updateProgressStep('completed');
+          addLogEntry('Processing completed successfully!', 'info');
+          
+          // Show results section
+          document.getElementById('resultsSection').classList.remove('hidden');
+          
+          document.getElementById('downloadBtn').onclick = () => {
+            window.location.href = `/download_report/${result.output_file}`;
+          };
+
+          // Refresh project list
+          publicProjects = await fetchProjects();
+          renderProjects();
+        } else if (result.error) {
+          stopLogPolling();
+          addLogEntry(`Error: ${result.error}`, 'error');
+          alert('Error: ' + result.error);
+        }
+      } catch (error) {
+        stopLogPolling();
+        console.error('Error:', error);
+        addLogEntry(`Error: ${error.message || 'Unknown error occurred'}`, 'error');
+        alert('An error occurred during processing.');
+      }
+    });
+
+    /****************************************************
+     * 6) Log Polling and Progress Tracking
+     ****************************************************/
+    function startLogPolling() {
+      // Clear any existing interval
+      if (logPollingInterval) {
+        clearInterval(logPollingInterval);
+      }
+      
+      // Poll for logs every 2 seconds
+      logPollingInterval = setInterval(fetchProcessingLogs, 2000);
+    }
+
+    function stopLogPolling() {
+      if (logPollingInterval) {
+        clearInterval(logPollingInterval);
+        logPollingInterval = null;
+      }
+    }
+
+    async function fetchProcessingLogs() {
+      if (!requestId) return;
+      
+      try {
+        const response = await fetch(`/get_processing_logs?request_id=${requestId}`);
+        if (!response.ok) {
+          console.error('Failed to fetch logs');
+          return;
+        }
+        
+        const data = await response.json();
+        
+        // Update logs container
+        updateLogsDisplay(data.logs);
+        
+        // Update progress based on current step
+        if (data.current_step) {
+          updateProgressStep(data.current_step);
+        }
+        
+        // If processing is complete, stop polling
+        if (data.status === 'completed' || data.status === 'error') {
+          stopLogPolling();
+          
+          if (data.status === 'error') {
+            addLogEntry(`Processing failed: ${data.error_message || 'Unknown error'}`, 'error');
+          }
+        }
+      } catch (error) {
+        console.error('Error fetching logs:', error);
+      }
+    }
+
+    function updateLogsDisplay(logs) {
+      if (!logs || !logs.length) return;
+      
+      const logsContainer = document.getElementById('logs-container');
+      
+      // Clear existing logs if this is a fresh batch
+      if (logs[0].is_first_batch) {
+        logsContainer.innerHTML = '';
+      }
+      
+      // Add new log entries
+      logs.forEach(log => {
+        addLogEntry(log.message, log.level, log.timestamp);
+      });
+      
+      // Scroll to bottom
+      logsContainer.scrollTop = logsContainer.scrollHeight;
+    }
+
+    function addLogEntry(message, level = 'info', timestamp = null) {
+      const logsContainer = document.getElementById('logs-container');
+      
+      // Calculate elapsed time if timestamp not provided
+      if (!timestamp) {
+        const elapsedMs = Date.now() - processingStartTime;
+        const seconds = Math.floor((elapsedMs / 1000) % 60).toString().padStart(2, '0');
+        const minutes = Math.floor((elapsedMs / (1000 * 60)) % 60).toString().padStart(2, '0');
+        const hours = Math.floor(elapsedMs / (1000 * 60 * 60)).toString().padStart(2, '0');
+        timestamp = `${hours}:${minutes}:${seconds}`;
+      }
+      
+      const logEntry = document.createElement('div');
+      logEntry.className = 'log-entry';
+      
+      const timestampSpan = document.createElement('span');
+      timestampSpan.className = 'log-timestamp';
+      timestampSpan.textContent = `[${timestamp}]`;
+      
+      const levelSpan = document.createElement('span');
+      levelSpan.className = `log-level-${level}`;
+      levelSpan.textContent = `${level.toUpperCase()}:`;
+      
+      const messageSpan = document.createElement('span');
+      messageSpan.className = 'log-message';
+      messageSpan.textContent = ` ${message}`;
+      
+      logEntry.appendChild(timestampSpan);
+      logEntry.appendChild(levelSpan);
+      logEntry.appendChild(messageSpan);
+      
+      logsContainer.appendChild(logEntry);
+      logsContainer.scrollTop = logsContainer.scrollHeight;
+    }
+
+    /****************************************************
+     * 7) Progress Steps Visualization
+     ****************************************************/
+    function resetProgressSteps() {
+      // Reset all steps to inactive
+      document.querySelectorAll('.progress-step').forEach(step => {
+        step.classList.remove('active', 'completed');
+      });
+      
+      // Reset progress line
+      document.getElementById('progressLineFill').style.width = '0%';
+      
+      // Reset current step text
+      document.getElementById('currentStepText').textContent = 'Preparing...';
+      document.getElementById('progressText').textContent = '0%';
+      document.getElementById('progressBar').style.width = '0%';
+    }
+
+    function updateProgressStep(step) {
+      // Map of steps to their index and display text
+      const steps = {
+        'upload': { index: 1, text: 'Uploading video...' },
+        'initializing': { index: 1, text: 'Initializing...' },
+        'split': { index: 2, text: 'Splitting video into clips...' },
+        'analyze': { index: 3, text: 'Analyzing full video...' },
+        'process': { index: 4, text: 'Processing clips...' },
+        'combine': { index: 5, text: 'Combining analysis...' },
+        'screenshots': { index: 6, text: 'Capturing screenshots...' },
+        'report': { index: 7, text: 'Generating report...' },
+        'completed': { index: 7, text: 'Processing complete!' }
+      };
+      
+      if (!steps[step]) return;
+      
+      currentProcessingStep = step;
+      const stepInfo = steps[step];
+      
+      // Update step text
+      document.getElementById('currentStepText').textContent = stepInfo.text;
+      
+      // Calculate progress percentage
+      const progressPercent = Math.round((stepInfo.index / 7) * 100);
+      document.getElementById('progressText').textContent = `${progressPercent}%`;
+      document.getElementById('progressBar').style.width = `${progressPercent}%`;
+      
+      // Update progress line fill
+      document.getElementById('progressLineFill').style.width = `${progressPercent}%`;
+      
+      // Update step indicators
+      document.querySelectorAll('.progress-step').forEach(stepEl => {
+        const stepIndex = parseInt(stepEl.textContent.trim());
+        
+        if (stepIndex < stepInfo.index) {
+          // Previous steps are completed
+          stepEl.classList.remove('active');
+          stepEl.classList.add('completed');
+        } else if (stepIndex === stepInfo.index) {
+          // Current step is active
+          stepEl.classList.add('active');
+          stepEl.classList.remove('completed');
+        } else {
+          // Future steps are inactive
+          stepEl.classList.remove('active', 'completed');
+        }
+      });
+    }
+
+    // Function to parse log messages and update progress step
+    function detectStepFromLogMessage(message) {
+      if (message.includes('Starting VideoFileClip initialization')) {
+        return 'initializing';
+      } else if (message.includes('Starting split_video function')) {
+        return 'split';
+      } else if (message.includes('Analyzed the full video')) {
+        return 'analyze';
+      } else if (message.includes('Processed each clip for step-by-step response')) {
+        return 'process';
+      } else if (message.includes('Combined full video and step-by-step summaries')) {
+        return 'combine';
+      } else if (message.includes('Captured screenshots from clips')) {
+        return 'screenshots';
+      } else if (message.includes('Generated the PDF/Word document')) {
+        return 'report';
+      } else if (message.includes('Video processed successfully')) {
+        return 'completed';
+      }
+      return null;
+    }
+  </script>
+</body>
+
+</html>

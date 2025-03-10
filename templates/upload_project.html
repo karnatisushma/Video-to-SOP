@@ -1,0 +1,262 @@
+<!-- static/upload_project.html -->
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Admin: Video Analysis Dashboard</title>
+  <link href="https://cdn.jsdelivr.net/npm/tailwindcss@2.2.19/dist/tailwind.min.css" rel="stylesheet" />
+</head>
+<body class="bg-gray-100 min-h-screen">
+
+  <!-- Nav Bar -->
+  <header class="bg-gray-800 text-white px-6 py-4 flex items-center justify-between">
+    <h1 class="text-xl font-bold">SOP Dashboard</h1>
+    <nav>
+      <a href="/logout" class="hover:underline">Logout</a>
+    </nav>
+  </header>
+
+  <main class="container mx-auto py-8 px-4">
+    <!-- Projects List -->
+    <div class="bg-white rounded-lg shadow-md p-6">
+      <h2 class="text-2xl font-semibold mb-6">SOP</h2>
+      
+      <!-- Search and Filter -->
+      <div class="mb-6 flex gap-4">
+        <input 
+          type="text" 
+          id="searchInput"
+          placeholder="Search by title..."
+          class="px-4 py-2 border border-gray-300 rounded-md w-full md:w-1/3"
+          oninput="filterProjects()"
+        />
+        <select 
+          id="statusFilter" 
+          onchange="filterProjects()" 
+          class="px-4 py-2 border border-gray-300 rounded-md"
+        >
+          <option value="all">All Statuses</option>
+          <option value="processing">Processing</option>
+          <option value="completed">Completed</option>
+          <option value="failed">Failed</option>
+        </select>
+      </div>
+
+      <!-- Projects Table -->
+      <div class="overflow-x-auto">
+        <table class="min-w-full divide-y divide-gray-200">
+          <thead class="bg-gray-50">
+            <tr>
+              <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">S.No</th>
+              <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Title</th>
+              <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Uploaded By</th>
+              <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Status</th>
+              <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Created At</th>
+              <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Actions</th>
+            </tr>
+          </thead>
+          <tbody id="projectsTableBody" class="bg-white divide-y divide-gray-200">
+            <!-- Will be filled dynamically -->
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </main>
+
+  <!-- View Modal -->
+  <div id="viewModal" class="fixed inset-0 bg-black bg-opacity-50 hidden flex items-center justify-center">
+    <div class="bg-white rounded-lg p-6 max-w-2xl w-full mx-4">
+      <div class="flex justify-between items-center mb-4">
+        <h3 class="text-xl font-semibold">Project Details</h3>
+        <button onclick="closeViewModal()" class="text-gray-500 hover:text-gray-700">×</button>
+      </div>
+      <div id="modalContent">
+        <!-- Will be filled dynamically -->
+      </div>
+    </div>
+  </div>
+
+  <script>
+    let allProjects = [];
+
+    // Fetch projects on page load
+    document.addEventListener('DOMContentLoaded', fetchProjects);
+
+    async function fetchProjects() {
+      try {
+        const response = await fetch('/admin/fetch_projects');
+        if (!response.ok) throw new Error('Failed to fetch projects');
+        allProjects = await response.json();
+        filterProjects();
+      } catch (error) {
+        console.error('Error:', error);
+        alert('Error loading projects');
+      }
+    }
+
+    function filterProjects() {
+      const searchTerm = document.getElementById('searchInput').value.toLowerCase();
+      const statusFilter = document.getElementById('statusFilter').value;
+      
+      const filtered = allProjects.filter(project => {
+        const matchesSearch = project.title.toLowerCase().includes(searchTerm);
+        const matchesStatus = statusFilter === 'all' || project.status === statusFilter;
+        return matchesSearch && matchesStatus;
+      });
+
+      renderProjects(filtered);
+    }
+
+    function renderProjects(projects) {
+      const tbody = document.getElementById('projectsTableBody');
+      tbody.innerHTML = '';
+
+      projects.forEach((project, index) => {
+        const tr = document.createElement('tr');
+        tr.className = 'hover:bg-gray-50';
+        
+        // Format date
+        const date = new Date(project.created_at).toLocaleString('en-IN', {
+          day: '2-digit',
+          month: '2-digit',
+          year: 'numeric',
+          hour: '2-digit',
+          minute: '2-digit',
+          hour12: false
+        });
+
+        // Status badge color
+        const statusColor = {
+          'processing': 'bg-yellow-100 text-yellow-800',
+          'completed': 'bg-green-100 text-green-800',
+          'failed': 'bg-red-100 text-red-800'
+        }[project.status] || 'bg-gray-100 text-gray-800';
+
+        tr.innerHTML = `
+          <td class="px-6 py-4 whitespace-nowrap">
+            <div class="text-sm text-gray-900">${index + 1}</div>
+          </td>
+          <td class="px-6 py-4 whitespace-nowrap">
+            <div class="text-sm font-medium text-gray-900">${project.title}</div>
+          </td>
+          <td class="px-6 py-4 whitespace-nowrap">
+            <div class="text-sm text-gray-500">${project.uploaded_by}</div>
+          </td>
+          <td class="px-6 py-4 whitespace-nowrap">
+            <span class="px-2 inline-flex text-xs leading-5 font-semibold rounded-full ${statusColor}">
+              ${project.status}
+            </span>
+          </td>
+          <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
+            ${date}
+          </td>
+          <td class="px-6 py-4 whitespace-nowrap text-sm font-medium">
+            <button onclick="viewProject(${project.id})" 
+                    class="text-blue-600 hover:text-blue-900 mr-3">View</button>
+            ${project.report_path ? 
+              `<a href="/download_report/${project.report_path}" 
+                  class="text-green-600 hover:text-green-900 mr-3" 
+                  target="_blank">Download Report</a>` : 
+              ''}
+            <button onclick="deleteProject(${project.id})" 
+                    class="text-red-600 hover:text-red-900">Delete</button>
+          </td>
+        `;
+        
+        tbody.appendChild(tr);
+      });
+    }
+
+    function viewProject(projectId) {
+      const project = allProjects.find(p => p.id === projectId);
+      if (!project) return;
+
+      const modal = document.getElementById('viewModal');
+      const content = document.getElementById('modalContent');
+
+      content.innerHTML = `
+        <div class="space-y-4">
+          <div>
+            <h4 class="text-sm font-medium text-gray-500">Title</h4>
+            <p class="mt-1">${project.title}</p>
+          </div>
+          
+          <div>
+            <h4 class="text-sm font-medium text-gray-500">Status</h4>
+            <p class="mt-1">${project.status}</p>
+          </div>
+
+          <div>
+            <h4 class="text-sm font-medium text-gray-500">Uploaded By</h4>
+            <p class="mt-1">${project.uploaded_by}</p>
+          </div>
+
+          <div>
+            <h4 class="text-sm font-medium text-gray-500">Created At</h4>
+            <p class="mt-1">${new Date(project.created_at).toLocaleString()}</p>
+          </div>
+
+          ${project.completed_at ? `
+            <div>
+              <h4 class="text-sm font-medium text-gray-500">Completed At</h4>
+              <p class="mt-1">${new Date(project.completed_at).toLocaleString()}</p>
+            </div>
+          ` : ''}
+
+          ${project.error_message ? `
+            <div>
+              <h4 class="text-sm font-medium text-gray-500">Error Message</h4>
+              <p class="mt-1 text-red-600">${project.error_message}</p>
+            </div>
+          ` : ''}
+
+          <div class="flex gap-4 mt-6">
+            ${project.video_path ? `
+              <a href="/download/${project.video_path}" 
+                 class="px-4 py-2 bg-blue-600 text-white rounded hover:bg-blue-700"
+                 target="_blank">
+                View Video
+              </a>
+            ` : ''}
+            
+            ${project.report_path ? `
+              <a href="/download_report/${project.report_path}" 
+                 class="px-4 py-2 bg-green-600 text-white rounded hover:bg-green-700"
+                 target="_blank">
+                Download Report
+              </a>
+            ` : ''}
+          </div>
+        </div>
+      `;
+
+      modal.classList.remove('hidden');
+    }
+
+    function closeViewModal() {
+      document.getElementById('viewModal').classList.add('hidden');
+    }
+
+    async function deleteProject(projectId) {
+      if (!confirm('Are you sure you want to delete this project?')) return;
+
+      try {
+        const response = await fetch(`/admin/delete_project/${projectId}`, {
+          method: 'POST'
+        });
+        
+        if (!response.ok) throw new Error('Failed to delete project');
+        
+        const data = await response.json();
+        alert(data.message);
+        
+        fetchProjects();
+      } catch (error) {
+        console.error('Error:', error);
+        alert('Error deleting project');
+      }
+    }
+  </script>
+
+</body>
+</html>

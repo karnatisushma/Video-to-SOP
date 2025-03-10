@@ -1,0 +1,395 @@
+<!-- static/create_user.html -->
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Create & Manage Users</title>
+  <link href="https://cdn.jsdelivr.net/npm/tailwindcss@2.2.19/dist/tailwind.min.css" rel="stylesheet" />
+</head>
+<body class="bg-gray-100 min-h-screen">
+
+  <!-- Nav Bar -->
+  <header class="bg-gray-800 text-white px-6 py-4 flex items-center justify-between">
+    <h1 class="text-xl font-bold">Admin: Manage Users</h1>
+    <nav>
+      <a href="/admin" class="mr-4 hover:underline">Dashboard</a>
+      <a href="/admin/upload-project" class="mr-4 hover:underline">Upload Project</a>
+      <a href="/notes" class="mr-4 hover:underline">View Reports</a>
+      <a href="/logout" class="hover:underline">Logout</a>
+    </nav>
+  </header>
+
+  <main class="container mx-auto py-8">
+    <!-- CREATE NEW USER FORM -->
+    <div class="max-w-md mx-auto bg-white p-6 rounded shadow mb-8">
+      <h2 class="text-xl font-semibold mb-4">Create New Public User</h2>
+      <form id="createUserForm" class="space-y-4">
+        <!-- First Name -->
+        <div>
+          <label class="block text-gray-700 mb-1" for="first_name">First Name</label>
+          <input
+            type="text"
+            name="first_name"
+            id="first_name"
+            class="w-full p-2 border border-gray-300 rounded"
+            required
+          >
+        </div>
+      
+        <!-- Last Name -->
+        <div>
+          <label class="block text-gray-700 mb-1" for="last_name">Last Name</label>
+          <input
+            type="text"
+            name="last_name"
+            id="last_name"
+            class="w-full p-2 border border-gray-300 rounded"
+            required
+          >
+        </div>
+      
+        <!-- Email -->
+        <div>
+          <label class="block text-gray-700 mb-1" for="email">Email Address</label>
+          <input
+            type="email"
+            name="email"
+            id="email"
+            class="w-full p-2 border border-gray-300 rounded"
+            required
+          >
+        </div>
+      
+        <!-- Username -->
+        <div>
+          <label class="block text-gray-700 mb-1" for="username">Username</label>
+          <input
+            type="text"
+            name="username"
+            id="username"
+            class="w-full p-2 border border-gray-300 rounded"
+            required
+          >
+        </div>
+      
+        <!-- Password -->
+        <div>
+          <label class="block text-gray-700 mb-1" for="password">Password</label>
+          <input
+            type="password"
+            name="password"
+            id="password"
+            class="w-full p-2 border border-gray-300 rounded"
+            required
+          >
+        </div>
+      
+        <button
+          type="submit"
+          class="px-4 py-2 bg-blue-600 text-white rounded hover:bg-blue-700"
+        >
+          Create
+        </button>
+      </form>
+      
+      <p id="createUserMessage" class="mt-3 text-green-700"></p>
+    </div>
+
+    <!-- LIST OF USERS -->
+    <div class="bg-white p-6 rounded shadow">
+      <h2 class="text-xl font-semibold mb-4">Existing Users</h2>
+      <div class="overflow-x-auto">
+        <table class="w-full table-auto" id="usersTable">
+          <thead>
+            <tr class="bg-gray-200">
+              <th class="px-4 py-2">ID</th>
+              <th class="px-4 py-2">Username</th>
+              <th class="px-4 py-2">First Name</th>
+              <th class="px-4 py-2">Last Name</th>
+              <th class="px-4 py-2">Email</th>
+              <th class="px-4 py-2">Password</th>
+              <th class="px-4 py-2">Role</th>
+              <th class="px-4 py-2">Actions</th>
+            </tr>
+          </thead>
+          <tbody id="usersTableBody">
+            <!-- Populated by JS -->
+          </tbody>
+        </table>
+      </div>
+      <p id="userListMessage" class="mt-3 text-green-700"></p>
+    </div>
+  </main>
+
+  <!-- EDIT MODAL (hidden by default) -->
+  <div id="editModal" class="fixed inset-0 flex items-center justify-center bg-gray-800 bg-opacity-50 hidden">
+    <div class="bg-white p-6 rounded shadow w-96">
+      <h2 class="text-xl font-semibold mb-4">Edit User</h2>
+      <form id="editUserForm" class="space-y-4">
+        <input type="hidden" name="edit_user_id" id="editUserId" />
+        <!-- Username -->
+        <div>
+          <label class="block text-gray-700 mb-1" for="editUsername">Username</label>
+          <input
+            type="text"
+            name="edit_username"
+            id="editUsername"
+            class="w-full p-2 border border-gray-300 rounded"
+            required
+          >
+        </div>
+        <!-- Password -->
+        <div>
+          <label class="block text-gray-700 mb-1" for="editPassword">Password</label>
+          <input
+            type="text"
+            name="edit_password"
+            id="editPassword"
+            class="w-full p-2 border border-gray-300 rounded"
+            required
+          >
+        </div>
+        <!-- Role -->
+        <div>
+          <label class="block text-gray-700 mb-1" for="editRole">Role</label>
+          <select
+            name="edit_role"
+            id="editRole"
+            class="w-full p-2 border border-gray-300 rounded"
+          >
+            <option value="public">public</option>
+            <option value="admin">admin</option>
+          </select>
+        </div>
+        <!-- First Name -->
+        <div>
+          <label class="block text-gray-700 mb-1" for="editFirstName">First Name</label>
+          <input
+            type="text"
+            name="edit_first_name"
+            id="editFirstName"
+            class="w-full p-2 border border-gray-300 rounded"
+            required
+          >
+        </div>
+        <!-- Last Name -->
+        <div>
+          <label class="block text-gray-700 mb-1" for="editLastName">Last Name</label>
+          <input
+            type="text"
+            name="edit_last_name"
+            id="editLastName"
+            class="w-full p-2 border border-gray-300 rounded"
+            required
+          >
+        </div>
+        <!-- Email -->
+        <div>
+          <label class="block text-gray-700 mb-1" for="editEmail">Email</label>
+          <input
+            type="email"
+            name="edit_email"
+            id="editEmail"
+            class="w-full p-2 border border-gray-300 rounded"
+            required
+          >
+        </div>
+
+        <div class="flex justify-end space-x-4">
+          <button
+            type="button"
+            id="cancelEditBtn"
+            class="px-4 py-2 bg-gray-400 text-white rounded hover:bg-gray-500"
+          >Cancel</button>
+          <button
+            type="submit"
+            class="px-4 py-2 bg-blue-600 text-white rounded hover:bg-blue-700"
+          >Save</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+
+  <script>
+    // CREATE USER
+    const createUserForm = document.getElementById('createUserForm');
+    const createUserMessage = document.getElementById('createUserMessage');
+
+    createUserForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      createUserMessage.textContent = '';
+
+      const formData = new FormData(createUserForm);
+      try {
+        const response = await fetch('/admin/do_create_user', {
+          method: 'POST',
+          body: formData
+        });
+        const data = await response.json();
+        if (response.ok) {
+          createUserMessage.textContent = data.message;
+          createUserForm.reset();
+          loadAllUsers(); // refresh table
+        } else {
+          createUserMessage.textContent = data.detail || 'Error creating user.';
+        }
+      } catch (err) {
+        createUserMessage.textContent = 'Error: ' + err.message;
+      }
+    });
+
+    // LOAD EXISTING USERS
+    const usersTableBody = document.getElementById('usersTableBody');
+    const userListMessage = document.getElementById('userListMessage');
+
+    async function loadAllUsers() {
+      usersTableBody.innerHTML = '';
+      userListMessage.textContent = '';
+      try {
+        const resp = await fetch('/admin/fetch_all_app_users');
+        if (!resp.ok) {
+          userListMessage.textContent = 'Error loading users.';
+          return;
+        }
+        const users = await resp.json();
+        if (Array.isArray(users)) {
+          users.forEach(user => {
+            const tr = document.createElement('tr');
+            tr.innerHTML = `
+              <td class="border px-4 py-2">${user.row_number}</td>
+              <td class="border px-4 py-2">${user.username}</td>
+              <td class="border px-4 py-2">${user.first_name || ''}</td>
+              <td class="border px-4 py-2">${user.last_name || ''}</td>
+              <td class="border px-4 py-2">${user.email || ''}</td>
+              <td class="border px-4 py-2">${user.password}</td>
+              <td class="border px-4 py-2">${user.role}</td>
+              <td class="border px-4 py-2">
+                <button 
+                  class="bg-yellow-500 text-white px-2 py-1 rounded mr-2"
+                  onclick="showEditModal(
+                    ${user.id},
+                    '${user.username}',
+                    '${user.password}',
+                    '${user.role}',
+                    '${user.first_name || ''}',
+                    '${user.last_name || ''}',
+                    '${user.email || ''}'
+                  )"
+                >
+                  Edit
+                </button>
+                <button 
+                  class="bg-red-500 text-white px-2 py-1 rounded"
+                  onclick="deleteUser(${user.id})"
+                >
+                  Delete
+                </button>
+              </td>
+            `;
+            usersTableBody.appendChild(tr);
+          });
+          if (users.length === 0) {
+            userListMessage.textContent = 'No users found.';
+          }
+        } else {
+          userListMessage.textContent = 'No users found.';
+        }
+      } catch (error) {
+        console.error(error);
+        userListMessage.textContent = 'Error fetching users.';
+      }
+    }
+
+    loadAllUsers();
+
+
+    // DELETE USER
+    async function deleteUser(userId) {
+      if (!confirm('Are you sure you want to delete this user?')) return;
+      const formData = new FormData();
+      formData.append('user_id', userId);
+      try {
+        const resp = await fetch('/admin/delete_app_user', {
+          method: 'POST',
+          body: formData
+        });
+        const data = await resp.json();
+        if (resp.ok) {
+          alert(data.message);
+          loadAllUsers();
+        } else {
+          alert(data.detail || 'Error deleting user.');
+        }
+      } catch (err) {
+        alert('Error: ' + err.message);
+      }
+    }
+
+    // EDIT USER (MODAL)
+    const editModal = document.getElementById('editModal');
+    const editUserForm = document.getElementById('editUserForm');
+    const cancelEditBtn = document.getElementById('cancelEditBtn');
+    const editUserId = document.getElementById('editUserId');
+    const editUsername = document.getElementById('editUsername');
+    const editPassword = document.getElementById('editPassword');
+    const editRole = document.getElementById('editRole');
+    const editFirstName = document.getElementById('editFirstName');
+    const editLastName = document.getElementById('editLastName');
+    const editEmail = document.getElementById('editEmail');
+
+    function showEditModal(userId, username, password, role, firstName, lastName, email) {
+      editUserId.value = userId;
+      editUsername.value = username;
+      editPassword.value = password;
+      editRole.value = role;
+      editFirstName.value = firstName;
+      editLastName.value = lastName;
+      editEmail.value = email;
+      editModal.classList.remove('hidden');
+    }
+
+    cancelEditBtn.addEventListener('click', () => {
+      editModal.classList.add('hidden');
+    });
+
+    editUserForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const userId = editUserId.value;
+      const newUsername = editUsername.value;
+      const newPassword = editPassword.value;
+      const newRole = editRole.value;
+      const newFirstName = editFirstName.value;
+      const newLastName = editLastName.value;
+      const newEmail = editEmail.value;
+
+      const formData = new FormData();
+      formData.append('user_id', userId);
+      formData.append('new_username', newUsername);
+      formData.append('new_password', newPassword);
+      formData.append('new_role', newRole);
+      formData.append('new_first_name', newFirstName);
+      formData.append('new_last_name', newLastName);
+      formData.append('new_email', newEmail);
+
+      try {
+        const resp = await fetch('/admin/edit_app_user', {
+          method: 'POST',
+          body: formData
+        });
+        const data = await resp.json();
+        if (resp.ok) {
+          alert(data.message);
+          editModal.classList.add('hidden');
+          loadAllUsers();
+        } else {
+          alert(data.detail || 'Error updating user.');
+        }
+      } catch (err) {
+        alert('Error: ' + err.message);
+      }
+    });
+  </script>
+
+</body>
+</html>
