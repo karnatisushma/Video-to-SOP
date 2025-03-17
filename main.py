@@ -1,12 +1,13 @@
+import math
 import os
 import tempfile
 import shutil
-from clips import split_video
-from Full_video_analysis import analyze_video
-from Step_by_step_response import process_all_videos
-from two_api import process_and_save_combined_steps
-from Capture_screenshots import capture_screenshots
-from Pdf_maker import create_word_document
+from services.clips import split_video
+from services.full_video_analysis import analyze_video
+from services.step_by_step_response import process_all_videos_from_urls
+from services.two_api import process_and_save_combined_steps
+from services.capture_screenshots import capture_screenshots, capture_screenshots_from_urls
+from services.Pdf_maker import create_word_document
 from dotenv import load_dotenv
 from phi.agent import Agent
 from phi.model.google import Gemini
@@ -15,13 +16,17 @@ from time import perf_counter
 from flask import Flask, request, jsonify, render_template, send_file, redirect, url_for, session, send_from_directory
 # from flask_sqlalchemy import SQLAlchemy
 from werkzeug.utils import secure_filename
-from datetime import datetime
+from datetime import datetime, timedelta
 import logging
 # import google.cloud.logging
 import threading
 import time
 import json
 from collections import deque
+from google.cloud import storage
+from google.oauth2 import service_account
+import uuid
+from flask_cors import CORS, cross_origin
 
 
 # Load environment variables
@@ -31,6 +36,9 @@ load_dotenv()
 API_KEY = os.getenv("GOOGLE_API_KEY")
 if not API_KEY:
     raise ValueError("GOOGLE_API_KEY is not set in the .env file.")
+
+key_path = './aiapplication-452109-c5706a3e5394.json'
+credentials = service_account.Credentials.from_service_account_file(key_path)
 
 #  Initialize the AI Model Once
 gemini_model = Agent(
@@ -42,6 +50,31 @@ gemini_model = Agent(
 
 #  Define Paths
 output_document = "final_document.docx"
+downloaded_files = {}
+download_lock = threading.Lock()
+
+# Add this function
+def mark_file_downloaded(file_path):
+    with download_lock:
+        downloaded_files[file_path] = time.time()
+
+# Modify your cleanup function
+def cleanup_uploads(upload_folder, max_age_hours=1):
+    """Clean up old uploaded files except those not yet downloaded"""
+    current_time = time.time()
+    
+    with download_lock:
+        for filename in os.listdir(upload_folder):
+            filepath = os.path.join(upload_folder, filename)
+            # Skip files that haven't been downloaded yet
+            if filepath in downloaded_files:
+                # Remove files that were downloaded and are now old
+                if downloaded_files[filepath] < current_time - (max_age_hours * 3600):
+                    try:
+                        os.remove(filepath)
+                        del downloaded_files[filepath]
+                    except Exception as e:
+                        print(f"Error removing old upload file {filepath}: {e}")
 
 # Set the upload folder path
 
@@ -50,6 +83,9 @@ output_document = "final_document.docx"
 start_time = perf_counter()
 
 app = Flask(__name__)
+
+CORS(app, origins=["*", "http://127.0.0.1:8000"], headers=["*"], supports_credentials=True, methods=["GET", "POST", "PUT", "DELETE"])
+
 logger = logging.getLogger(__name__)
 logging.basicConfig(level=logging.INFO)
 # app.secret_key = os.getenv('SECRET_KEY')
@@ -93,66 +129,6 @@ os.makedirs(app.config['UPLOAD_FOLDER'], exist_ok=True)
 #     if user:
 #         return user
 #     return None
-
-# Initialize GCP logging
-# client = google.cloud.logging.Client()
-# client.setup_logging()
-
-# Add this global variable to store logs for each request
-processing_logs = {}
-log_lock = threading.Lock()
-
-# Add this function to capture logs
-def capture_log(request_id, message, level='info'):
-    with log_lock:
-        if request_id not in processing_logs:
-            processing_logs[request_id] = deque(maxlen=100)  # Store up to 100 log entries
-        
-        timestamp = time.strftime('%H:%M:%S')
-        processing_logs[request_id].append({
-            'timestamp': timestamp,
-            'message': message,
-            'level': level,
-            'is_first_batch': len(processing_logs[request_id]) == 0
-        })
-
-@app.route('/')
-def index():
-    return redirect(url_for('public_projects'))
-
-@app.route('/public-projects')
-def public_projects():
-    return render_template('public_projects.html')
-
-# @app.route('/admin/upload-project')
-# def admin_upload_project():
-#     return render_template('upload_project.html')
-
-def cleanup_static_folders(max_age_hours=1):
-    """Clean up old files from static folders (temp_reports, reports, etc.)"""
-    import time
-    current_time = time.time()
-    
-    # List of static folders to clean
-    static_folders = [
-        os.path.join('static', 'temp_reports'),
-        os.path.join('static', 'reports'),
-        # Add any other static folders that need cleanup
-    ]
-    
-    for folder in static_folders:
-        if not os.path.exists(folder):
-            continue
-            
-        for filename in os.listdir(folder):
-            filepath = os.path.join(folder, filename)
-            # Remove files older than max_age_hours
-            if os.path.getmtime(filepath) < current_time - (max_age_hours * 3600):
-                try:
-                    os.remove(filepath)
-                    print(f"Removed old file: {filepath}")
-                except Exception as e:
-                    print(f"Error removing old file {filepath}: {e}")
 
 # @app.route('/login', methods=['POST'])
 # def login():
@@ -241,6 +217,81 @@ def cleanup_static_folders(max_age_hours=1):
     
 #     return jsonify({'success': True, 'user_id': user.id})
 
+@app.route('/')
+def index():
+    return redirect(url_for('public_projects'))
+
+@app.route('/public-projects')
+def public_projects():
+    return render_template('public_projects.html')
+
+# @app.route('/admin/upload-project')
+# def admin_upload_project():
+#     return render_template('upload_project.html')
+
+def cleanup_static_folders(max_age_hours=1):
+    """Clean up old files from static folders (temp_reports, reports, etc.)"""
+    import time
+    current_time = time.time()
+    
+    # List of static folders to clean
+    static_folders = [
+        os.path.join('static', 'temp_reports'),
+        os.path.join('static', 'reports'),
+        # Add any other static folders that need cleanup
+    ]
+    
+    for folder in static_folders:
+        if not os.path.exists(folder):
+            continue
+            
+        for filename in os.listdir(folder):
+            filepath = os.path.join(folder, filename)
+            # Remove files older than max_age_hours
+            if os.path.getmtime(filepath) < current_time - (max_age_hours * 3600):
+                try:
+                    os.remove(filepath)
+                    print(f"Removed old file: {filepath}")
+                except Exception as e:
+                    print(f"Error removing old file {filepath}: {e}")
+
+# Initialize Google Cloud Storage client
+storage_client = storage.Client(credentials=credentials)
+BUCKET_NAME = os.getenv('GCS_BUCKET_NAME') # Replace with your GCS bucket name
+bucket = storage_client.bucket(BUCKET_NAME)
+bucket.cors = [
+        {
+            "origin": ["*","http://127.0.0.1:8000"], # Add your frontend URL here
+            "responseHeader": [
+                "Content-Type",
+                "Access-Control-Allow-Origin",
+                "x-goog-*"],
+            "method": ["GET", "POST", "PUT", "DELETE"],
+            "maxAgeSeconds": 7200
+        }
+    ]
+bucket.patch()
+
+print(f"Set CORS policies for bucket {bucket.name} is {bucket.cors}")
+
+# Add this global variable to store logs for each request
+processing_logs = {}
+log_lock = threading.Lock()
+
+# Add this function to capture logs
+def capture_log(request_id, message, level='info'):
+    with log_lock:
+        if request_id not in processing_logs:
+            processing_logs[request_id] = deque(maxlen=100)  # Store up to 100 log entries
+        
+        timestamp = time.strftime('%H:%M:%S')
+        processing_logs[request_id].append({
+            'timestamp': timestamp,
+            'message': message,
+            'level': level,
+            'is_first_batch': len(processing_logs[request_id]) == 0
+        })
+
 @app.route('/download/<filename>')
 def download_file(filename):
     return send_from_directory(app.config['UPLOAD_FOLDER'], filename)
@@ -259,46 +310,101 @@ def cleanup_uploads(upload_folder, max_age_hours=1):
             except Exception as e:
                 print(f"Error removing old upload file {filepath}: {e}")
 
+
+@app.route("/get_upload_url", methods=["POST"])
+def get_upload_url():
+    # 1. Extract the file name from the request (or generate your own).
+    file_name = request.form.get("filename")
+    print(f"File name: {file_name}")
+    if not file_name:
+        return jsonify({"error": "Missing 'filename' in form data"}), 400
+
+    # 2. Generate a unique blob path in your GCS bucket
+    # e.g. "jobs/<uuid4>/input/<filename>"
+    unique_id = str(uuid.uuid4())
+    job_folder = f"jobs/{unique_id}/input"
+    blob_path = f"{job_folder}/{file_name}"
+
+    # 3. Create a blob object
+    blob = bucket.blob(blob_path)
+    print(f"Blob path: {blob_path}")
+
+    # 4. Create a signed URL for a **resumable** upload session
+    #    We add 'x-goog-resumable:start' via query_params so GCS knows it's resumable.
+    file_content_type = request.form.get("content_type")  # e.g. 'video/mp4'
+    upload_url = blob.generate_signed_url(
+        version="v4",
+        expiration=timedelta(hours=1),  # Adjust as needed
+        method="PUT",
+        query_parameters={"x-goog-resumable": "start"},
+        content_type=file_content_type # or your expected content type
+    )
+
+    return jsonify({
+        "upload_url": upload_url,
+        "blob_path": blob_path,
+        "message": "Resumable upload URL generated successfully"
+    })
+
+
 @app.route('/process_video', methods=['POST'])
 def process_video():
     start_time = time.time()
-    app.logger.info(f'Request received at: {time.strftime("%H:%M:%S")}')
-    
-    # Get the request ID from headers
-    request_id = request.headers.get('X-Request-ID')
-    if request_id:
-        with log_lock:
-            processing_logs[request_id] = deque(maxlen=100)
-        app.logger.info(f'Starting video processing with request ID: {request_id}')
-    
-    app.logger.info(f'Checking for video file: {time.time() - start_time:.2f}s')
-    if 'video' not in request.files:
-        return jsonify({'error': 'No video file'}), 400
-
-    video_file = request.files['video']
+    # 1. The front-end will now POST "blob_path" instead of sending a raw file.
+    video_blob_path = request.form.get('blob_path')
     sop_title = request.form.get('title', 'Untitled SOP')
+    request_id = request.form.get('request_id')
 
-    if video_file.filename == '':
-        return jsonify({'error': 'No selected file'}), 400
+    if not video_blob_path:
+        return jsonify({'error': 'Missing blob_path'}), 400
 
-    filename = secure_filename(video_file.filename)
-    video_path = os.path.join(app.config['UPLOAD_FOLDER'], filename)
+    # 2. Confirm the blob exists
+    video_blob = bucket.blob(video_blob_path)
+    if not video_blob.exists():
+        return jsonify({'error': 'Video blob not found in GCS'}), 404
     
-    app.logger.info(f'About to save file: {time.time() - start_time:.2f}s')
-    video_file.save(video_path)
-    app.logger.info(f'File saved: {time.time() - start_time:.2f}s')
-    
+
+    # sop_title = request.form.get('title', 'Untitled SOP')
+
     try:
+        # Generate unique folder name for this processing job
+        job_folder= os.path.dirname(os.path.dirname(video_blob_path))
+        
+        # Upload video to GCS
+        # filename = secure_filename(video_file.filename)
+        # video_blob_path = f"{job_folder}/input/{filename}"
+        # video_blob = bucket.blob(video_blob_path)
+        # video_blob.upload_from_file(video_file)
+        
+        app.logger.info('Video uploaded to GCS')
+
+        # Get signed URL for video processing
+        video_url = video_blob.generate_signed_url(
+            version="v4",
+            expiration=timedelta(minutes=30),
+            method="GET"
+        )
+
         from moviepy.editor import VideoFileClip
+        import urllib.request
+        import tempfile
+        import shutil
+        
+        # We still need to get the duration, but we'll minimize the download
+        with tempfile.NamedTemporaryFile(delete=False, suffix=".mp4") as temp_video:
+            # Download just enough to get metadata
+            with urllib.request.urlopen(video_url) as response:
+                # Copy only the first few MB to get metadata
+                shutil.copyfileobj(response, temp_video, length=10*1024*1024)  # 10MB should be enough for headers
+            temp_video_path = temp_video.name
 
-        app.logger.info('Starting VideoFileClip initialization...')
-        clip = VideoFileClip(video_path)
-        app.logger.info('VideoFileClip initialized.')
-
+        # Get video duration
+        clip = VideoFileClip(temp_video_path)
         duration = clip.duration
-        file_size = os.path.getsize(video_path)
-        app.logger.info(f'Uploaded video file: {filename}, Size: {file_size / (1024 * 1024):.2f} MB, Duration: {duration:.2f} seconds')
+        clip.close()
+        os.unlink(temp_video_path)  # Delete immediately after getting duration
 
+        # Calculate clip parameters
         if duration <= 200:
             clip_length = 10
         elif 200 < duration <= 600:
@@ -306,96 +412,84 @@ def process_video():
         else:
             clip_length = 20
 
-        import math
         num_clips = math.ceil(duration / clip_length)
         app.logger.info(f'Number of clips to be generated: {num_clips}')
 
-        # Step 1: Split the Video into Clips
-        if not os.path.exists(video_path):
-            raise FileNotFoundError("Video file not found")
+        # Split video directly in cloud
+        clip_urls, _ = split_video(video_url, num_clips, duration, clip_length, bucket)
+        app.logger.info('Split video into clips in cloud storage')
 
-        app.logger.info('Starting split_video function...')
-        _, temp_clips_dir = split_video(video_path, num_clips, duration, clip_length)
-        app.logger.info('split_video function completed.')
-        app.logger.info('Split the video into clips')
-
-        # Step 2: Analyze the Full Video
-        with tempfile.NamedTemporaryFile(delete=False, suffix=".mp4") as temp_video:
-            with open(video_path, "rb") as f:
-                temp_video.write(f.read())
-            video_path_temp = temp_video.name
-
-        full_video_analysis = analyze_video(video_path_temp, gemini_model)
+        # Process video analysis directly from cloud URL
+        full_video_analysis = analyze_video(video_url, gemini_model)
         app.logger.info('Analyzed the full video')
-        # Step 3: Process Each Clip for Step-by-Step Response
-        step_by_step = process_all_videos(temp_clips_dir, gemini_model)
+
+        # Process clips directly from cloud URLs
+        step_by_step = process_all_videos_from_urls(clip_urls, gemini_model)
         app.logger.info('Processed each clip for step-by-step response')
 
-        # Step 4: Combine Full Video and Step-by-Step Summaries
+        # Combine analyses
         combined_steps = process_and_save_combined_steps(full_video_analysis, step_by_step, gemini_model)
         app.logger.info('Combined full video and step-by-step summaries')
 
-        # Step 5: Capture Screenshots from Clips
-        path_for_screenshots = capture_screenshots(temp_clips_dir, clip_length)
+        # Capture screenshots directly from cloud URLs
+        screenshots_folder = f"{job_folder}/screenshots"
+        screenshot_paths = capture_screenshots_from_urls(clip_urls, clip_length, bucket, screenshots_folder)
         app.logger.info('Captured screenshots from clips')
 
-        # Step 6: Generate the PDF/Word Document
-        create_word_document(combined_steps, path_for_screenshots, output_document, sop_title)
-        app.logger.info('Generated the PDF/Word document')
+        # Sanitize the title for use as filename
+        safe_title = secure_filename(sop_title)
+        output_document = f"{safe_title}.docx"  # Use the title for the document name
 
-        # Save project details to the database
-        # project = Project(
-        #     user_id=user_id,
-        #     title=sop_title,
-        #     video_path=filename,
-        #     report_path=output_document,
-        #     status='completed'
-        # )
-        # db.session.add(project)
-        # db.session.commit()
+        # Generate report with cloud paths
+        report_path = create_word_document(combined_steps, screenshot_paths, output_document, sop_title)
+        
+        # Change this in your process_video function
+        report_blob_path = f"{job_folder}/output/{output_document}"
+        report_blob = bucket.blob(report_blob_path)
+        report_blob.upload_from_filename(report_path)
+        os.unlink(report_path)  # Remove local report file
 
+        # Generate signed URL for report download
+        report_url = report_blob.generate_signed_url(
+            version="v4",
+            expiration=timedelta(hours=1),
+            method="GET"
+        )
+
+        # Return both the signed URL AND the blob path
         return jsonify({
             'success': True,
             'message': 'Video processed successfully',
-            'output_file': output_document
+            'report_url': report_url,
+            'report_blob_path': report_blob_path  # Add this
         })
 
     except Exception as e:
-        app.logger.error('Error processing video: %s', str(e))  # Log error
-        # db.session.rollback()
+        app.logger.error(f'Error processing video: {str(e)}')
         return jsonify({'error': str(e)}), 500
 
-    finally:
-        # Clean up temporary files
-        if 'temp_clips_dir' in locals() and os.path.exists(temp_clips_dir):
-            shutil.rmtree(temp_clips_dir)
-        if 'video_path_temp' in locals() and os.path.exists(video_path_temp):
-            os.unlink(video_path_temp)
-        cleanup_uploads(app.config['UPLOAD_FOLDER'])
-        cleanup_static_folders()
-        print(f"Time taken to complete the process: {perf_counter() - start_time:.2f} seconds")
-
-@app.route('/download_report/<filename>')
-def download_report(filename):
+@app.route('/download_report/<path:report_path>')
+def download_report(report_path):
     try:
-        file_path = os.path.join('static', 'temp_reports', filename)
-        if not os.path.exists(file_path):
+        app.logger.info(f"Attempting to download report: {report_path}")
+        
+        # Verify the blob exists before generating URL
+        blob = bucket.blob(report_path)
+        if not blob.exists():
+            app.logger.error(f"Report blob does not exist: {report_path}")
             return jsonify({'error': 'Report file not found'}), 404
-
-        response = send_file(
-            file_path,
-            as_attachment=True,
-            download_name='SOP_Analysis_Report.docx',
-            mimetype='application/vnd.openxmlformats-officedocument.wordprocessingml.document'
+            
+        # Generate signed URL with longer expiration
+        signed_url = blob.generate_signed_url(
+            version="v4",
+            expiration=timedelta(hours=4),  # Extend this time
+            method="GET"
         )
-
-        response.headers["Cache-Control"] = "no-cache, no-store, must-revalidate"
-        response.headers["Pragma"] = "no-cache"
-        response.headers["Expires"] = "0"
-
-        return response
+        
+        return redirect(signed_url)
 
     except Exception as e:
+        app.logger.error(f'Error downloading report: {str(e)}')
         return jsonify({'error': str(e)}), 500
 
 # Modify the app.logger to capture logs for the current request
@@ -465,7 +559,7 @@ def get_processing_logs():
 
 if __name__ == "__main__":
     port = int(os.environ.get("PORT", 8000))  # Use Cloud Run's PORT env variable
-    app.run(host="0.0.0.0", port=port)  # Listen on all interfaces
+    app.run(host="0.0.0.0", port=port, debug=True)  # Listen on all interfaces
 
     #with app.app_context():
         # db.create_all()

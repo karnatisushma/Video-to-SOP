@@ -31,4 +31,4 @@ COPY . .
 EXPOSE 8000
 
 # Define the command to run the application
-CMD ["python", "Main.py"]
+CMD ["python", "main.py"]
