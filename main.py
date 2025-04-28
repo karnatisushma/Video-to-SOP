@@ -32,13 +32,17 @@ from flask_cors import CORS, cross_origin
 # Load environment variables
 load_dotenv()
 
+CORS_ORIGIN_ENV = os.getenv("CORS_ORIGIN")
+python_env = os.getenv("PYTHON_ENV")
+if python_env != "production":  
+    key_path = './aiapplication-452109-c5706a3e5394.json'
+    credentials = service_account.Credentials.from_service_account_file(key_path)
 #Set API Key Once
 API_KEY = os.getenv("GOOGLE_API_KEY")
 if not API_KEY:
     raise ValueError("GOOGLE_API_KEY is not set in the .env file.")
 
-key_path = './aiapplication-452109-c5706a3e5394.json'
-credentials = service_account.Credentials.from_service_account_file(key_path)
+
 
 #  Initialize the AI Model Once
 gemini_model = Agent(
@@ -84,7 +88,7 @@ start_time = perf_counter()
 
 app = Flask(__name__)
 
-CORS(app, origins=["*", "http://127.0.0.1:8000"], headers=["*"], supports_credentials=True, methods=["GET", "POST", "PUT", "DELETE"])
+CORS(app, origins=["*", "http://127.0.0.1:8000", CORS_ORIGIN_ENV], headers=["*"], supports_credentials=True, methods=["GET", "POST", "PUT", "DELETE"])
 
 logger = logging.getLogger(__name__)
 logging.basicConfig(level=logging.INFO)
@@ -256,12 +260,16 @@ def cleanup_static_folders(max_age_hours=1):
                     print(f"Error removing old file {filepath}: {e}")
 
 # Initialize Google Cloud Storage client
-storage_client = storage.Client(credentials=credentials)
+if python_env == "production":
+    storage_client = storage.Client()
+else:
+    storage_client = storage.Client(credentials=credentials)
+
 BUCKET_NAME = os.getenv('GCS_BUCKET_NAME') # Replace with your GCS bucket name
 bucket = storage_client.bucket(BUCKET_NAME)
 bucket.cors = [
         {
-            "origin": ["*","http://127.0.0.1:8000"], # Add your frontend URL here
+            "origin": ["*","http://127.0.0.1:8000", CORS_ORIGIN_ENV], # Add your frontend URL here
             "responseHeader": [
                 "Content-Type",
                 "Access-Control-Allow-Origin",
@@ -270,6 +278,7 @@ bucket.cors = [
             "maxAgeSeconds": 7200
         }
     ]
+
 bucket.patch()
 
 print(f"Set CORS policies for bucket {bucket.name} is {bucket.cors}")
@@ -334,7 +343,7 @@ def get_upload_url():
     file_content_type = request.form.get("content_type")  # e.g. 'video/mp4'
     upload_url = blob.generate_signed_url(
         version="v4",
-        expiration=timedelta(hours=1),  # Adjust as needed
+        expiration=timedelta(hours=3),  # Adjust as needed
         method="PUT",
         query_parameters={"x-goog-resumable": "start"},
         content_type=file_content_type # or your expected content type
@@ -381,7 +390,7 @@ def process_video():
         # Get signed URL for video processing
         video_url = video_blob.generate_signed_url(
             version="v4",
-            expiration=timedelta(minutes=30),
+            expiration=timedelta(minutes=180),
             method="GET"
         )
 
@@ -406,16 +415,17 @@ def process_video():
 
         # Calculate clip parameters
         if duration <= 200:
-            clip_length = 10
-        elif 200 < duration <= 600:
-            clip_length = 15
-        else:
             clip_length = 20
-
+        elif 200 < duration <= 600:
+            clip_length = 30
+        else:
+            clip_length = 60
+        app.logger.info(f'Duration of the video: {duration}')
         num_clips = math.ceil(duration / clip_length)
         app.logger.info(f'Number of clips to be generated: {num_clips}')
 
         # Split video directly in cloud
+        app.logger.info('Splitting video into clips in cloud storage')
         clip_urls, _ = split_video(video_url, num_clips, duration, clip_length, bucket)
         app.logger.info('Split video into clips in cloud storage')
 
