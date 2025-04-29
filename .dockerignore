@@ -1,29 +1,48 @@
-# Exclude Git repository
+# Git
 .git
 .gitignore
 
-
-# Exclude environment variable files
-.env
-
-# Exclude Python bytecode and virtual environments
+# Python
 __pycache__/
-*.pyc
-*.pyo
-venv/
+*.py[cod]
+*$py.class
+*.so
+.Python
 env/
+build/
+develop-eggs/
+dist/
+downloads/
+eggs/
+.eggs/
+lib/
+lib64/
+parts/
+sdist/
+var/
+*.egg-info/
+.installed.cfg
+*.egg
 
-# Exclude editor and IDE temporary files
+# Credentials
+*.json
+credentials/
+service-account.json
+aiapplication-452109-c5706a3e5394.json
+
+# Environment variables
+.env
+.env.*
+
+# IDE
+.idea/
+.vscode/
 *.swp
 *.swo
-*.idea/
-.vscode/
 
-
-# Exclude any log files
+# Temporary files
+uploads/
+static/temp_reports/
+static/reports/
 *.log
-
-# Exclude temporary files
-tmp/
-temp/
-
+*.tmp

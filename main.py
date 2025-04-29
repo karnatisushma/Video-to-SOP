@@ -8,6 +8,7 @@ from services.step_by_step_response import process_all_videos_from_urls
 from services.two_api import process_and_save_combined_steps
 from services.capture_screenshots import capture_screenshots, capture_screenshots_from_urls
 from services.Pdf_maker import create_word_document
+from services.gcp_auth import initialize_bucket
 from dotenv import load_dotenv
 from phi.agent import Agent
 from phi.model.google import Gemini
@@ -35,7 +36,7 @@ load_dotenv()
 CORS_ORIGIN_ENV = os.getenv("CORS_ORIGIN")
 python_env = os.getenv("PYTHON_ENV")
 if python_env != "production":  
-    key_path = './aiapplication-452109-c5706a3e5394.json'
+    key_path = '/app/credentials/aiapplication-452109-c5706a3e5394.json'
     credentials = service_account.Credentials.from_service_account_file(key_path)
 #Set API Key Once
 API_KEY = os.getenv("GOOGLE_API_KEY")
@@ -263,23 +264,10 @@ def cleanup_static_folders(max_age_hours=1):
 if python_env == "production":
     storage_client = storage.Client()
 else:
-    storage_client = storage.Client(credentials=credentials)
+    storage_client = storage.Client(credentials=credentials, project=credentials.project_id)
 
 BUCKET_NAME = os.getenv('GCS_BUCKET_NAME') # Replace with your GCS bucket name
-bucket = storage_client.bucket(BUCKET_NAME)
-bucket.cors = [
-        {
-            "origin": ["*","http://127.0.0.1:8000", CORS_ORIGIN_ENV], # Add your frontend URL here
-            "responseHeader": [
-                "Content-Type",
-                "Access-Control-Allow-Origin",
-                "x-goog-*"],
-            "method": ["GET", "POST", "PUT", "DELETE"],
-            "maxAgeSeconds": 7200
-        }
-    ]
-
-bucket.patch()
+bucket = initialize_bucket(BUCKET_NAME, cors_origins=["*", "http://127.0.0.1:8000", CORS_ORIGIN_ENV])
 
 print(f"Set CORS policies for bucket {bucket.name} is {bucket.cors}")
 
