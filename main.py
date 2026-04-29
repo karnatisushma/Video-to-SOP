@@ -1,4 +1,8 @@
 import math
+from dotenv import load_dotenv
+
+# Load environment variables from .env file
+load_dotenv()
 import os
 import tempfile
 import shutil
@@ -13,6 +17,7 @@ from dotenv import load_dotenv
 from phi.agent import Agent
 from phi.model.google import Gemini
 from phi.tools.duckduckgo import DuckDuckGo
+from moviepy.editor import VideoFileClip
 from time import perf_counter
 from flask import Flask, request, jsonify, render_template, send_file, redirect, url_for, session, send_from_directory
 # from flask_sqlalchemy import SQLAlchemy
@@ -36,7 +41,8 @@ load_dotenv()
 CORS_ORIGIN_ENV = os.getenv("CORS_ORIGIN")
 python_env = os.getenv("PYTHON_ENV")
 if python_env != "production":  
-    key_path = '/app/credentials/aiapplication-452109-c5706a3e5394.json'
+        # Use a relative path for credentials to ensure OS compatibility
+    key_path = os.path.join(os.path.dirname(__file__), 'credentials', 'aiapplication-452109-bc041e6933a5.json')
     credentials = service_account.Credentials.from_service_account_file(key_path)
 #Set API Key Once
 API_KEY = os.getenv("GOOGLE_API_KEY")
@@ -346,6 +352,9 @@ def get_upload_url():
 
 @app.route('/process_video', methods=['POST'])
 def process_video():
+    import sys
+    print(f"[DEBUG] Python executable: {sys.executable}")
+    print(f"[DEBUG] System path: {sys.path}")
     start_time = time.time()
     # 1. The front-end will now POST "blob_path" instead of sending a raw file.
     video_blob_path = request.form.get('blob_path')
@@ -382,7 +391,6 @@ def process_video():
             method="GET"
         )
 
-        from moviepy.editor import VideoFileClip
         import urllib.request
         import tempfile
         import shutil
@@ -399,16 +407,17 @@ def process_video():
         clip = VideoFileClip(temp_video_path)
         duration = clip.duration
         clip.close()
-        os.unlink(temp_video_path)  # Delete immediately after getting duration
+        os.unlink(temp_video_path)  # Delete after getting duration
 
-        # Calculate clip parameters
+        # Calculate clip parameters based on full video duration
         if duration <= 200:
             clip_length = 20
         elif 200 < duration <= 600:
             clip_length = 30
         else:
             clip_length = 60
-        app.logger.info(f'Duration of the video: {duration}')
+            
+        app.logger.info(f'Processing full video duration: {duration:.2f} seconds')
         num_clips = math.ceil(duration / clip_length)
         app.logger.info(f'Number of clips to be generated: {num_clips}')
 
@@ -436,10 +445,41 @@ def process_video():
 
         # Sanitize the title for use as filename
         safe_title = secure_filename(sop_title)
-        output_document = f"{safe_title}.docx"  # Use the title for the document name
+        output_document = f"{safe_title}-SOP.docx"  # Use the title for the document name
+
+        # Correct grammar and spelling using LanguageTool API
+        import requests
+        corrected_steps = {}
+        for clip_id, description in combined_steps.items():
+            try:
+                url = 'https://api.languagetool.org/v2/check'
+                data = {
+                    'text': description,
+                    'language': 'en-US',
+                    'enabledRules': 'PUNCTUATION_SPACING,WHITESPACE_RULE'
+                }
+                response = requests.post(url, data=data)
+                response.raise_for_status()  # Raise an exception for bad status codes
+                matches = response.json()['matches']
+
+                # Apply corrections from the end to the beginning to not mess up offsets
+                corrected_text = description
+                for match in sorted(matches, key=lambda x: x['offset'], reverse=True):
+                    if match['replacements']:
+                        start = match['offset']
+                        end = start + match['length']
+                        replacement = match['replacements'][0]['value']
+                        corrected_text = corrected_text[:start] + replacement + corrected_text[end:]
+                
+                corrected_steps[clip_id] = corrected_text
+            except requests.exceptions.RequestException as e:
+                app.logger.error(f"LanguageTool API request failed: {e}")
+                # Fallback to the original description if API fails
+                corrected_steps[clip_id] = description
+        app.logger.info('Corrected grammar and spelling in the generated steps using LanguageTool API')
 
         # Generate report with cloud paths
-        report_path = create_word_document(combined_steps, screenshot_paths, output_document, sop_title)
+        report_path = create_word_document(corrected_steps, screenshot_paths, output_document, sop_title)
         
         # Change this in your process_video function
         report_blob_path = f"{job_folder}/output/{output_document}"
